@@ -27,7 +27,7 @@ public class GasRegistry {
      * @return gas associated with defined ID
      */
     public static Gas getGas(int id) {
-        return id == -1 ? null : registeredGasses.get(id);
+        return id < 0 || id >= registeredGasses.size() ? null : registeredGasses.get(id);
     }
 
     /**
@@ -36,10 +36,14 @@ public class GasRegistry {
      * @return the gas associated with the fluid
      */
     public static Gas getGas(Fluid f) {
-        return registeredGasses.stream()
-                .filter(gas -> gas.hasFluid() && gas.getFluid() == f)
-                .findAny()
-                .orElse(null);
+        if (f != null) {
+            for (Gas gas : registeredGasses) {
+                if (gas.getFluid() == f) {
+                    return gas;
+                }
+            }
+        }
+        return null;
     }
 
     /**

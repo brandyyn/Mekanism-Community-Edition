@@ -5,6 +5,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import javax.annotation.Nullable;
+import mekanism.api.computer.ComputerMethods;
+import mekanism.api.computer.IComputerMonitor;
 import mekanism.common.Upgrade;
 import mekanism.common.base.IUpgradeItem;
 import mekanism.common.util.ChargeUtils;
@@ -16,6 +18,8 @@ import mekanism.ultimate.api.chemical.IChemicalTankCE;
 import mekanism.ultimate.api.chemical.IChemicalTypeCE;
 import mekanism.ultimate.common.content.chemical.ChemicalStackCE;
 import mekanism.ultimate.common.content.chemical.LongChemicalTank;
+import mekanism.ultimate.common.content.chemical.SidedChemicalTank;
+import mekanism.ultimate.common.content.chemical.UltimateChemicalRegistry;
 import mekanism.ultimate.common.recipe.UltimatePigmentRecipes;
 import mekanism.ultimate.common.recipe.type.ChemicalChemicalToChemicalRecipeCE;
 import mekanism.ultimate.common.util.ChemicalTransferUtilsCE;
@@ -25,7 +29,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraftforge.common.util.ForgeDirection;
 
 /** Mixes two pigments symmetrically with speed-scaled operations per tick. */
-public final class TileEntityPigmentMixer extends TileEntityPigmentMachine
+public final class TileEntityPigmentMixer extends TileEntityPigmentMachine implements IComputerMonitor
 {
     public static final int LEFT_CONTAINER_SLOT = 0;
     public static final int RIGHT_CONTAINER_SLOT = 1;
@@ -39,11 +43,11 @@ public final class TileEntityPigmentMixer extends TileEntityPigmentMachine
     };
 
     public final LongChemicalTank leftTank =
-          new LongChemicalTank(TANK_CAPACITY, this::onTankChanged);
+          new LongChemicalTank(TANK_CAPACITY, this::onTankChanged, UltimateChemicalRegistry.INSTANCE);
     public final LongChemicalTank rightTank =
-          new LongChemicalTank(TANK_CAPACITY, this::onTankChanged);
+          new LongChemicalTank(TANK_CAPACITY, this::onTankChanged, UltimateChemicalRegistry.INSTANCE);
     public final LongChemicalTank outputTank =
-          new LongChemicalTank(2 * TANK_CAPACITY, this::onTankChanged);
+          new LongChemicalTank(2 * TANK_CAPACITY, this::onTankChanged, UltimateChemicalRegistry.INSTANCE);
 
     public TileEntityPigmentMixer()
     {
@@ -153,14 +157,12 @@ public final class TileEntityPigmentMixer extends TileEntityPigmentMachine
         {
             return null;
         }
-        if (recipe.getLeftInput().hasRequiredAmount(left)
-              && recipe.getRightInput().hasRequiredAmount(right))
+        if (recipe.hasRequiredAmounts(left, right))
         {
             return new long[] {recipe.getLeftInput().getAmount(),
                   recipe.getRightInput().getAmount()};
         }
-        if (recipe.getRightInput().hasRequiredAmount(left)
-              && recipe.getLeftInput().hasRequiredAmount(right))
+        if (recipe.hasRequiredAmounts(right, left))
         {
             return new long[] {recipe.getRightInput().getAmount(),
                   recipe.getLeftInput().getAmount()};
@@ -181,11 +183,11 @@ public final class TileEntityPigmentMixer extends TileEntityPigmentMachine
         switch (tank)
         {
             case 0:
-                return leftTank;
+                return SidedChemicalTank.view(this, tank, side, leftTank);
             case 1:
-                return rightTank;
+                return SidedChemicalTank.view(this, tank, side, rightTank);
             case 2:
-                return outputTank;
+                return SidedChemicalTank.view(this, tank, side, outputTank);
             default:
                 throw new IndexOutOfBoundsException(
                       "Chemical tank index: " + tank);
@@ -198,7 +200,7 @@ public final class TileEntityPigmentMixer extends TileEntityPigmentMachine
     {
         return (tank == 0 || tank == 1) && type != null
               && type.getKind() == ChemicalKind.PIGMENT
-              && getChemicalTank(tank, side).insert(
+              && getChemicalTank(tank, null).insert(
                     new ChemicalStackCE(type, 1), Action.SIMULATE) > 0;
     }
 
@@ -301,5 +303,26 @@ public final class TileEntityPigmentMixer extends TileEntityPigmentMachine
     {
         return AxisAlignedBB.getBoundingBox(xCoord, yCoord, zCoord,
               xCoord + 1, yCoord + 2, zCoord + 1);
+    }
+
+    private static final ComputerMethods<TileEntityPigmentMixer> COMPUTER_METHODS =
+          ComputerMethods.powered(TileEntityPigmentMixer.class, "pigment_mixer")
+                .add("isActive", tile -> tile.getActive())
+                .add("getEnergyUsage", tile -> tile.clientEnergyUsed)
+                .add("getLeftStored", tile -> tile.leftTank.getStored())
+                .add("getLeftCapacity", tile -> tile.leftTank.getCapacity())
+                .add("getLeftChemical", tile -> tile.leftTank.getChemicalName())
+                .add("getRightStored", tile -> tile.rightTank.getStored())
+                .add("getRightCapacity", tile -> tile.rightTank.getCapacity())
+                .add("getRightChemical", tile -> tile.rightTank.getChemicalName())
+                .add("getOutputStored", tile -> tile.outputTank.getStored())
+                .add("getOutputCapacity", tile -> tile.outputTank.getCapacity())
+                .add("getOutputChemical", tile -> tile.outputTank.getChemicalName())
+                .build();
+
+    @Override
+    public ComputerMethods<TileEntityPigmentMixer> getComputerMethods()
+    {
+        return COMPUTER_METHODS;
     }
 }
